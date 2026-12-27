@@ -1,0 +1,71 @@
+{
+  "name": "blender-typescript",
+  "version": "0.1.0",
+  "description": "Model, animate, ray trace and exchange 3D scenes in TypeScript with optional Blender interoperability.",
+  "type": "module",
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "blender-ts": "./dist/cli.js",
+    "blender-typescript": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "FEATURES.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "blender",
+    "3d",
+    "mesh",
+    "glTF",
+    "animation",
+    "raytracing",
+    "typescript"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",
+    "demo": "npm run build && node examples/studio.mjs",
+    "test:parity": "npm run build && node scripts/parity.mjs",
+    "test:package": "node scripts/package.mjs",
+    "format": "prettier --write src/*.ts examples/*.mjs test scripts viewer package.json tsconfig*.json",
+    "prepack": "npm run build",
+    "viewer": "npm run build && node scripts/viewer.mjs",
+    "test:viewer": "npm run viewer && node scripts/test-viewer.mjs",
+    "coverage": "npm run build && node --experimental-test-coverage --test-coverage-include=\"dist/*.js\" --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "fflate": ">=0.8",
+    "fzstd": ">=0.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": ">=5",
+    "@types/node": ">=20",
+    "esbuild": ">=0.21",
+    "gltf-validator": ">=2.0.0-dev.3.10",
+    "playwright": ">=1.50",
+    "prettier": ">=3",
+    "three": ">=0.170",
+    "typescript": ">=5.9"
+  }
+}
