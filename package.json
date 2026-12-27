@@ -2,6 +2,14 @@
   "name": "blender-typescript",
   "version": "0.1.0",
   "description": "Model, animate, ray trace and exchange 3D scenes in TypeScript with optional Blender interoperability.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/blender-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/blender-typescript",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/blender-typescript/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "license": "Apache-2.0",
