@@ -24,6 +24,7 @@ try {
     "examples/robot.mjs",
     "examples/studio.mjs",
     "README.md",
+    "GUIDE.md",
     "FEATURES.md",
     "LICENSE",
   ])

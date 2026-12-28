@@ -20,6 +20,8 @@ File paths and background Blender jobs live in `blender-typescript/node`. Byte-b
 
 A mesh contains `vertices` as XYZ triples and `faces` as arrays of zero-based indices. Face winding is counterclockwise from outside. Assign `smooth` as a boolean or one boolean per face. Per-face `materials` holds names from the scene palette. An empty name inherits the object's material.
 
+Ray casting, previews and GLB export average normals across connected smooth faces. Flat faces keep crisp edges. For a cylinder with a smooth wall and flat caps, set `const tube = cylinder()` and then `tube.smooth = tube.faces.map(face => face.length === 4)`. The geometry helper `vertexNormals(mesh)` averages all adjacent faces for operations such as solidify.
+
 | Geometry | Constructor and defaults |
 | --- | --- |
 | Plane, grid | `plane(2)`, `grid(2, 2, 2)` with X and Y vertex counts and side length |
@@ -28,7 +30,7 @@ A mesh contains `vertices` as XYZ triples and `faces` as arrays of zero-based in
 | Spheres | `uvSphere(1, 32, 16)` and `icoSphere(1, 2)` |
 | Torus | `torus(1, 0.25, 48, 12)` with major and minor radii and segment counts |
 | Surface of revolution | `lathe(profile, 32, false)` with a bottom-to-top array of radius and height pairs |
-| Polygon prism | `extrude(outline, 1)` centers a simple XY outline about Z = 0 |
+| Polygon prism | `extrude(outline, 1)` centers a simple XY outline about Z = 0. Supply distinct points in either winding, with edges meeting only at adjacent corners. |
 
 Use `applyModifiers` directly or attach a stack to a mesh object. Stacks evaluate in array order in local coordinates. Subdivision supports Catmull–Clark smoothing or linear splits with `simple: true`. The mirror modifier welds vertices on its plane within `merge`. Solidify offsets along vertex normals and closes boundary edges. Array uses a constant translation. Triangulation projects onto the dominant plane and clips ears for concave faces.
 
@@ -68,7 +70,7 @@ The native renderer is designed for reproducible previews. Cycles handles path t
 | --- | --- | --- |
 | Scene JSON v1 | `Scene.fromJSON` validates geometry, materials, parents and tracks | `scene.serialize()` retains procedural modifier stacks |
 | Blender | Native headers, SDNA names, raw, gzip and Zstandard streams, and local CustomData mesh geometry. `readBlend` uses Blender for evaluated snapshots | `saveBlend` via Blender |
-| OBJ | `readOBJ` combines polygons, position indices, relative references, material names and smoothing flags into one mesh | `writeOBJ` and `writeMTL` emit positions, polygons and material properties |
+| OBJ | `readOBJ` combines polygons, position indices, relative references, material names and numbered smoothing groups into one mesh | `writeOBJ` and `writeMTL` emit positions, polygons, smoothing groups and material properties |
 | STL | `readSTL` handles ASCII and binary and welds equal positions | `writeSTL` emits binary triangles and normals |
 | GLB | The offline viewer plays embedded assets with Three.js | `writeGLB` includes hierarchy, triangles, normals, metallic-roughness materials, emission, cameras, punctual lights and animation |
 | PNG | Standard image viewers | `encodePNG` writes 8-bit RGBA with sRGB metadata |
@@ -76,6 +78,8 @@ The native renderer is designed for reproducible previews. Cycles handles path t
 Native project inspection accepts a 512 MiB expanded file by default. The geometry reader uses the embedded mesh layout, position and corner vertex attributes, polygon offsets, and sharp-face flags. It returns stored local shapes. For transforms, animation, material slots, evaluated modifiers and generated curve surfaces, choose `readBlend`. That path samples the current or requested frame, flattens parenting to world transforms, and reads Principled material values. An existing project passed directly to Cycles retains the full Blender scene.
 
 OBJ import uses positions and polygon winding to derive normals. The Node reader loads a referenced same-name MTL sibling, including diffuse and emissive colors, roughness and metallic factors. Materials with a name alone receive neutral gray. Use `readMTL(text)` to read other palettes. STL preserves geometry. GLB converts Z up to Y up at the scene root and represents area lights as point lights. It samples rotations in increments of at most 7.5 degrees of total Euler travel, preserving full turns. Pass `{ frame: 12 }` for a static GLB.
+
+`mesh.smoothingGroups` stores an optional integer per face. Smooth faces share normals within each numbered group, keeping CAD surface boundaries sharp. Zero selects flat shading. An explicit `smooth` flag takes priority, with group 1 as the default for smooth faces. The Blender bridge marks group boundaries as sharp edges and computes group numbers from the evaluated mesh when reopening a project.
 
 ## Local reference checks
 

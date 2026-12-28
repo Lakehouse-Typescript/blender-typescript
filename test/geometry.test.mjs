@@ -105,6 +105,58 @@ test("concave extrusion and triangulation work with either winding and preserve 
     a.deepEqual(tri.smooth.slice(0, 4), [false, false, false, true])
   }
 })
+test("extrusion preserves small translated outlines and rejects crossings and contacts", () => {
+  const square = [
+    [0, 0],
+    [0.5, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ]
+  for (const points of [square, square.slice().reverse()]) {
+    const mesh = B.extrude(
+      points.map(([x, y]) => [x + 1e9, y - 1e9]),
+      2,
+    )
+    const stats = B.meshStats(mesh)
+    near(stats.area, 10)
+    near(stats.volume, 2)
+    vec(B.faceNormal(mesh.vertices, mesh.faces[1]), [0, 0, 1])
+  }
+  for (const outline of [
+    [
+      [0, 0],
+      [4, 0],
+      [0, 2],
+      [2, 2],
+    ],
+    [
+      [0, 0],
+      [2, 0],
+      [2, 2],
+      [1, 0],
+      [0, 2],
+    ],
+    [
+      [0, 0],
+      [3, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    [
+      [0, 0],
+      [3, 0],
+      [3, 3],
+      [1, 3],
+      [1, 0],
+      [2, 0],
+      [2, 2],
+      [0, 2],
+    ],
+  ])
+    a.throws(() => B.extrude(outline), /intersect/)
+})
 test("array copies match translated geometry and keep face attributes independent", () => {
   const source = {
     ...B.cube(),

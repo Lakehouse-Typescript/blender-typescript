@@ -113,7 +113,12 @@ function shadeFrame(e: EvaluatedScene, rays: Raycaster, opts: RenderOptions) {
       n = dot(hit.normal, d) > 0 ? mul(hit.normal, -1) : hit.normal
     const eye = mul(d, -1),
       nv = clamp(dot(n, eye))
-    const offset = add(p, mul(n, 1e-5 * Math.max(1, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]))))
+    // Move clear of the surface by a few rounding units, even in translated scenes.
+    const bias = Math.max(
+      1e-6,
+      16 * Number.EPSILON * Math.max(hit.distance, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])),
+    )
+    const offset = add(p, mul(n, bias))
     const metallic = m.metallic ?? 0,
       rough = Math.max(0.055, m.roughness ?? 0.5)
     const base = m.color,
@@ -125,13 +130,13 @@ function shadeFrame(e: EvaluatedScene, rays: Raycaster, opts: RenderOptions) {
     for (const l of lights) {
       let L = l.normal,
         radiance = l.radiance,
-        dist = Infinity
+        target: Vec3 | undefined
       if (l.kind !== "sun") {
-        let target = l.at
+        target = l.at
         if (l.kind === "area")
           target = add(target, add(mul(l.right, random() - 0.5), mul(l.up, random() - 0.5)))
         const vector = sub(target, p)
-        dist = Math.sqrt(dot(vector, vector))
+        const dist = Math.sqrt(dot(vector, vector))
         if (dist < 1e-6) continue
         L = mul(vector, 1 / dist)
         const factor = l.kind === "area" ? Math.max(0, dot(L, l.normal)) / pi : 1 / (4 * pi)
@@ -139,7 +144,14 @@ function shadeFrame(e: EvaluatedScene, rays: Raycaster, opts: RenderOptions) {
         radiance = mul(radiance, factor / (dist * dist))
       }
       const nl = dot(n, L)
-      if (nl <= 0 || (shadows && rays.occluded(offset, L, dist - 1e-5))) continue
+      if (nl <= 0) continue
+      if (shadows) {
+        if (target) {
+          const ray = sub(target, offset)
+          const length = Math.sqrt(dot(ray, ray))
+          if (length > bias && rays.occluded(offset, mul(ray, 1 / length), length - bias)) continue
+        } else if (rays.occluded(offset, L)) continue
+      }
       // GGX normal distribution, Schlick Fresnel and Smith masking.
       const H = unit(add(eye, L)),
         nh = clamp(dot(n, H)),

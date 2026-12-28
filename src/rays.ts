@@ -1,5 +1,5 @@
 import { add, dot, finite, mul, sub, unit, vector, type Vec3 } from "./math.js"
-import { faceNormal, isSmooth, triangles, vertexNormals } from "./mesh.js"
+import { faceNormal, isSmooth, smoothNormals, triangles } from "./mesh.js"
 import { evaluate, materialAt, type EvaluatedScene, type Material, type SceneData } from "./scene.js"
 
 interface Facet {
@@ -115,9 +115,9 @@ export class Raycaster {
   private readonly root: ReturnType<typeof build>
   private readonly stack: number[] = []
   constructor({ objects, scene }: EvaluatedScene) {
-    for (const { object, mesh } of objects) {
+    for (const { object, mesh, matrix } of objects) {
       if (object.type !== "mesh" || object.hidden || !mesh) continue
-      const normals = mesh.smooth ? vertexNormals(mesh) : undefined
+      const normals = smoothNormals(object.mesh, matrix)
       let prev = -1,
         n: Vec3 = [0, 0, 0]
       for (const { indices, face } of triangles(mesh)) {
@@ -146,7 +146,11 @@ export class Raycaster {
           normal: n,
           normals:
             normals && isSmooth(mesh, face)
-              ? [normals[indices[0]], normals[indices[1]], normals[indices[2]]]
+              ? [
+                  normals(face, indices[0]).normal,
+                  normals(face, indices[1]).normal,
+                  normals(face, indices[2]).normal,
+                ]
               : undefined,
           material: materialAt(scene, object, face),
         })

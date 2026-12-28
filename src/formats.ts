@@ -1,5 +1,5 @@
 import { cross, finite, integer, sub, unit, type Vec3 } from "./math.js"
-import { isSmooth, triangles, validateMesh, type Mesh } from "./mesh.js"
+import { smoothingGroup, triangles, validateMesh, type Mesh } from "./mesh.js"
 import { evaluate, prepare, type SceneData, type Material } from "./scene.js"
 
 /** Read polygon geometry. OBJ position indices and negative relative indices are supported. */
@@ -7,9 +7,10 @@ export function readOBJ(text: string): Mesh {
   const vertices: Vec3[] = [],
     faces: number[][] = [],
     materials: string[] = [],
+    groups: number[] = [],
     smooth: boolean[] = []
   let material = "",
-    shade = false,
+    group = 0,
     lineNo = 0
   for (const line of text.replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
     lineNo++
@@ -39,19 +40,33 @@ export function readOBJ(text: string): Mesh {
           }),
         )
         materials.push(material)
-        smooth.push(shade)
+        smooth.push(group !== 0)
+        groups.push(group)
         break
       }
-      case "s":
-        shade = fields[0] !== "off" && fields[0] !== "0"
+      case "s": {
+        const token = fields[0]?.toLowerCase()
+        group =
+          token === "off"
+            ? 0
+            : token === "on" || !token
+              ? 1
+              : integer(Number(token), "OBJ smoothing group on line " + lineNo, 0, Number.MAX_SAFE_INTEGER)
         break
+      }
       case "usemtl":
         material = fields.join(" ")
         break
     }
   }
   if (!vertices.length) throw new Error("Expected OBJ vertices")
-  return validateMesh({ vertices, faces, smooth, ...(materials.some(Boolean) ? { materials } : {}) })
+  return validateMesh({
+    vertices,
+    faces,
+    smooth,
+    ...(groups.some((g) => g > 1) && { smoothingGroups: groups }),
+    ...(materials.some(Boolean) ? { materials } : {}),
+  })
 }
 function safeName(name: string) {
   if (/[#\r\n]/.test(name) || name.trim() !== name || name.endsWith("\\"))
@@ -63,7 +78,7 @@ export function writeOBJ(s: SceneData, frame = s.start, materialLibrary?: string
   if (materialLibrary) lines.push("mtllib " + safeName(materialLibrary))
   let offset = 1,
     material = "",
-    smooth = false
+    group = 0
   for (const { mesh, object } of evaluate(s, frame).objects) {
     if (!mesh || object.type !== "mesh" || object.hidden) continue
     lines.push("o " + safeName(object.name))
@@ -74,10 +89,10 @@ export function writeOBJ(s: SceneData, frame = s.start, materialLibrary?: string
         material = name
         lines.push("usemtl " + (name ? safeName(name) : fallbackName(s)))
       }
-      const smoothFace = isSmooth(mesh, i)
-      if (smoothFace !== smooth) {
-        smooth = smoothFace
-        lines.push(smooth ? "s 1" : "s off")
+      const next = smoothingGroup(mesh, i)
+      if (next !== group) {
+        group = next
+        lines.push(group ? "s " + group : "s off")
       }
       lines.push("f " + f.map((j) => j + offset).join(" "))
     })

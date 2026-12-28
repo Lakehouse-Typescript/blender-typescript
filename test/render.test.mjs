@@ -27,6 +27,20 @@ test("ray casting handles face boundaries, inside rays, distances, hidden object
   a.equal(B.raycast(s, [1.1, 0, 5], [0, 0, -1]), null)
   a.throws(() => B.raycast(s, [0, 0, 5], [0, 0, 0]))
 })
+test("flat caps stay sharp beside smooth cylinder walls under mirrored nonuniform scale", () => {
+  const s = new B.Scene()
+  const cylinder = B.cylinder(1, 2, 8)
+  cylinder.smooth = cylinder.faces.map((f) => f.length === 4)
+  s.addMesh("Tube", cylinder, { scale: [-2, 0.5, 1] })
+  const midX = -(1 + Math.SQRT1_2),
+    midY = Math.SQRT1_2 / 4
+  const expected = B.unit(B.add([-1, 0, 0], B.unit([-0.5, 2, 0])))
+  for (const z of [-0.999, 0, 0.999]) {
+    const hit = B.raycast(s, [midX - 1, midY, z], [1, 0, 0])
+    a.ok(Math.hypot(...B.sub(hit.normal, expected)) < 1e-10)
+  }
+  a.deepEqual(B.raycast(s, [0, 0, 2], [0, 0, -1]).normal, [0, 0, 1])
+})
 test("BVH nearest intersections agree with analytic AABBs for a grid of 35 transformed boxes", () => {
   const s = new B.Scene(),
     boxes = []
@@ -86,6 +100,23 @@ test("shadows are blocked only by objects between a surface and its point light"
   a.deepEqual(pixel(B.render(s, { shadows: false })), lit)
   s.object("Blocker").location = [4, 0, 5]
   a.deepEqual(pixel(B.render(s)), lit)
+})
+test("point light shadows survive translation to large world coordinates", () => {
+  const s = setup()
+  s.ambient = 0
+  s.addLight("Bulb", { kind: "point", energy: 500, location: [3, 0, 4] })
+  const blocker = s.addMesh("Blocker", B.cube(0.5), { location: [1.5, 0, 2.5] })
+  for (const object of s.objects) object.parent = "Origin"
+  const origin = s.addEmpty("Origin")
+  for (const x of [0, 1e6, -1e9]) {
+    origin.location = [x, x, x]
+    blocker.location = [1.5, 0, 2.5]
+    a.deepEqual(pixel(B.render(s)), [0, 0, 0, 255])
+    blocker.location = [3.5, 0, 4.5]
+    const lit = pixel(B.render(s))
+    a.ok(lit[0] > 100)
+    a.deepEqual(lit, pixel(B.render(s, { shadows: false })))
+  }
 })
 test("seeded soft shadows, reflections and ambient occlusion are repeatable", () => {
   const s = setup()

@@ -40,7 +40,11 @@ s.addMesh("Pointer", B.box([0.5, 0.25, 0.25]), {
   material: "Green",
   modifiers: [{ type: "subdivide", levels: 1 }],
 })
-s.addMesh("Marker", B.cube(0.2), { location: [0, 0, 1] })
+s.addMesh(
+  "Marker",
+  { ...B.cube(0.2), smooth: true, smoothingGroups: [1, 1, 2, 2, 3, 3] },
+  { location: [0, 0, 1] },
+)
 s.addLight("Lamp", { kind: "point", location: [0, 0, 4], energy: 450 })
 const eye = [3, -5, 3]
 s.addCamera("Camera", { location: eye, rotation: B.lookAt(eye, [0, 0, 0]), lens: 40 })
@@ -90,6 +94,14 @@ try {
     near(name + " area", m.area, expected.area, 3e-5)
     near(name + " volume", m.volume ?? 0, expected.volume, 3e-5)
   }
+  const cylinder = B.cylinder(),
+    mixed = new B.Scene()
+  cylinder.smooth = cylinder.faces.map((f) => f.length === 4)
+  mixed.addMesh("Cylinder", cylinder)
+  const wall = B.raycast(mixed, [2, 0, 0.99], [-1, 0, 0])
+  const cap = B.raycast(mixed, [0.99, 0, 2], [0, 0, -1])
+  for (const [name, hit] of Object.entries({ wall, cap }))
+    hit.normal.forEach((x, j) => near("cylinder " + name, x, ref.cylinderNormals[name][j]))
   for (const [i, f] of frames.entries()) {
     const evaluated = s.evaluate(f)
     for (const name of names) {
@@ -129,6 +141,9 @@ try {
     a.throws(() => B.readBlendMeshes(readFileSync(file), { name: "Absent" }), /Unknown/)
   }
   const imported = await readBlend(path("compressed.blend"), { frame: 8.25 })
+  const marker = imported.object("Marker").mesh
+  a.ok(marker.smooth.every(Boolean))
+  a.equal(new Set(marker.smoothingGroups).size, 6)
   const expected = s.evaluate(8.25).objects.find((o) => o.object.name === "Pointer")
   const other = imported.evaluate().objects.find((o) => o.object.name === "Pointer")
   a.equal(other.mesh.faces.length, 24)

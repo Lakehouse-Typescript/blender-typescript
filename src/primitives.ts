@@ -198,23 +198,53 @@ export function icoSphere(radius = 1, subdivisions = 2): Mesh {
   }
   return { vertices: vertices.map((p) => mul(unit(p), radius)), faces, smooth: true }
 }
+function checkOutline(points: Vec3[]) {
+  const n = points.length
+  const side = (a: Vec3, b: Vec3, p: Vec3) =>
+    Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]))
+  // Adjacent edges share a corner. Every other pair must be disjoint, even at a single point.
+  for (let i = 0; i < n; i++) {
+    const a = points[i],
+      b = points[(i + 1) % n]
+    const minX = Math.min(a[0], b[0]),
+      maxX = Math.max(a[0], b[0])
+    const minY = Math.min(a[1], b[1]),
+      maxY = Math.max(a[1], b[1])
+    for (let j = i + 2; j < (i ? n : n - 1); j++) {
+      const c = points[j],
+        d = points[(j + 1) % n]
+      if (
+        Math.max(c[0], d[0]) < minX ||
+        Math.min(c[0], d[0]) > maxX ||
+        Math.max(c[1], d[1]) < minY ||
+        Math.min(c[1], d[1]) > maxY
+      )
+        continue
+      if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0)
+        throw new Error("Extrusion requires a simple outline. Edges " + i + " and " + j + " intersect")
+    }
+  }
+}
+
 /** Extrude a simple XY polygon, centered on the Z origin. */
 export function extrude(outline: ProfilePoint[], depth = 1): Mesh {
   positive(depth, "depth")
   const n = integer(outline.length, "outline length", 3, 4096)
   const vertices: Vec3[] = outline.map(([x, y]) => [finite(x, "x"), finite(y, "y"), -depth / 2])
   const ring = vertices.map((_, i) => i)
+  const [x0, y0] = vertices[0]
   let area = 0
   for (let i = 0; i < n; i++) {
     const [x, y] = vertices[i],
       [u, v] = vertices[(i + 1) % n]
-    area += x * v - u * y
-    vertices.push([x, y, depth / 2])
+    area += (x - x0) * (v - y0) - (u - x0) * (y - y0)
   }
-  if (!area || new Set(outline.map((p) => p.join())).size !== n)
+  if (!area || new Set(vertices.map((p) => p.join())).size !== n)
     throw new Error("Extrusion requires distinct points and nonzero area")
+  checkOutline(vertices)
   if (area < 0) ring.reverse()
   triangulateFace(vertices, ring)
+  for (let i = 0; i < n; i++) vertices.push([vertices[i][0], vertices[i][1], depth / 2])
   const faces = [ring.slice().reverse(), ring.map((i) => i + n)]
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % n]

@@ -1,5 +1,5 @@
 import { finite, quaternion, type Vec3 } from "./math.js"
-import { faceNormal, isSmooth, triangles, vertexNormals } from "./mesh.js"
+import { faceNormal, isSmooth, smoothNormals, triangles } from "./mesh.js"
 import { cameraSpan } from "./render.js"
 import {
   channels,
@@ -84,10 +84,10 @@ class Buffers {
 
 function gltfMesh(o: MeshObject, b: Buffers, material: (name: string) => number) {
   const m = o.mesh,
-    normals = m.smooth ? vertexNormals(m) : undefined
+    normals = smoothNormals(m)
   const groups = new Map<
     string,
-    { positions: number[]; normals: number[]; indices: number[]; vertices: Map<string, number> }
+    { positions: number[]; normals: number[]; indices: number[]; vertices: Map<number, number> }
   >()
   let previous = -1,
     flat: Vec3 = [0, 0, 0]
@@ -104,13 +104,14 @@ function gltfMesh(o: MeshObject, b: Buffers, material: (name: string) => number)
       previous = face
     }
     for (const i of indices) {
-      const key = smooth ? String(i) : i + "/" + face
+      const fan = smooth ? normals!(face, i) : undefined
+      const key = fan?.id ?? face * m.vertices.length + i
       let index = g.vertices.get(key)
       if (index === undefined) {
         index = g.vertices.size
         g.vertices.set(key, index)
         g.positions.push(...m.vertices[i])
-        const n = smooth ? normals![i] : flat
+        const n = fan?.normal ?? flat
         g.normals.push(...(Math.hypot(...n) > 0.5 ? n : [0, 0, 1]))
       }
       g.indices.push(index)

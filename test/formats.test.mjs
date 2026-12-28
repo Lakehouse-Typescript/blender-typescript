@@ -39,6 +39,44 @@ test("OBJ supports face attributes, slash references, line continuations and rel
   a.throws(() => B.readOBJ("v x 0 0"))
   a.throws(() => B.readOBJ("f 1"))
 })
+test("OBJ surface groups survive modifiers, scene JSON, OBJ export and GLB normal splitting", async () => {
+  const source = [
+    "v 0 0 0",
+    "v 1 0 0",
+    "v 1 1 0",
+    "v 0 1 0",
+    "v 1 0 1",
+    "v 0 0 1",
+    "s 7",
+    "f 1 2 3 4",
+    "s 19",
+    "f 2 1 6 5",
+    "s off",
+    "f 1 4 6",
+  ].join("\n")
+  const mesh = B.readOBJ(source)
+  a.deepEqual(mesh.smooth, [true, true, false])
+  a.deepEqual(mesh.smoothingGroups, [7, 19, 0])
+  const scene = new B.Scene()
+  scene.addMesh("Corner", mesh, { modifiers: [{ type: "triangulate" }] })
+  const restored = B.Scene.fromJSON(scene.serialize())
+  const copy = B.readOBJ(B.writeOBJ(restored))
+  a.deepEqual(copy.smoothingGroups, [7, 7, 19, 19, 0])
+  a.deepEqual(copy.faces, B.triangulate(mesh).faces)
+  const joined = B.joinMeshes([B.plane(), mesh])
+  a.deepEqual(joined.smoothingGroups, [0, 7, 19, 0])
+  const glb = B.writeGLB(restored)
+  a.deepEqual((await validator.validateBytes(glb)).issues.messages, [])
+  const { doc } = parseGLB(glb)
+  const { NORMAL } = doc.meshes[0].primitives[0].attributes
+  a.equal(doc.accessors[NORMAL].count, 11)
+  const hit = () => B.raycast(scene, [0.5, 0.05, 1], [0, 0, -1]).normal
+  a.deepEqual(hit(), [0, 0, 1])
+  mesh.smoothingGroups[1] = 7
+  a.ok(hit()[1] > 0.5)
+  a.throws(() => B.validateMesh({ ...mesh, smoothingGroups: [1] }), /smoothing group/)
+  a.throws(() => B.readOBJ(source.replace("s 19", "s -1")), /smoothing group/)
+})
 test("OBJ and MTL export world geometry with object-relative indices rebased", () => {
   const s = project()
   s.addMesh("Box", B.cube(), { location: [5, 0, 0] })
@@ -79,6 +117,38 @@ function parseGLB(bytes) {
   const end = 20 + v.getUint32(12, true)
   return { doc: JSON.parse(new TextDecoder().decode(bytes.slice(20, end))), base: end + 8 }
 }
+test("smooth faces that meet only at a vertex keep distinct GLB normals and ray hits", async () => {
+  const scene = new B.Scene()
+  scene.addMesh("Corner", {
+    vertices: [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, -1],
+    ],
+    faces: [
+      [0, 1, 2],
+      [0, 3, 4],
+    ],
+    smooth: true,
+  })
+  const bytes = B.writeGLB(scene)
+  a.deepEqual((await validator.validateBytes(bytes)).issues.messages, [])
+  const { doc, base } = parseGLB(bytes)
+  const { NORMAL } = doc.meshes[0].primitives[0].attributes
+  const accessor = doc.accessors[NORMAL]
+  const normals = new Float32Array(
+    bytes.buffer,
+    base + doc.bufferViews[accessor.bufferView].byteOffset,
+    accessor.count * 3,
+  )
+  a.equal(accessor.count, 6)
+  a.deepEqual([...normals.slice(0, 3)], [0, 0, 1])
+  a.deepEqual([...normals.slice(9, 12)], [1, 0, 0])
+  a.deepEqual(B.raycast(scene, [0.1, 0.1, 1], [0, 0, -1]).normal, [0, 0, 1])
+  a.deepEqual(B.raycast(scene, [1, -0.1, -0.1], [-1, 0, 0]).normal, [1, 0, 0])
+})
 test("Khronos validates animated and static GLB. Euler full turns survive quaternion conversion", async () => {
   const bytes = B.writeGLB(project())
   for (const glb of [bytes, B.writeGLB(project(), { frame: 20 })]) {

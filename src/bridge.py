@@ -39,17 +39,28 @@ def create_data(spec, materials):
         data = bpy.data.meshes.new(name)
         data.from_pydata(mesh["vertices"], [], mesh["faces"])
         data.update()
-        smooth = mesh.get("smooth", False)
+        smooth = mesh.get("smooth")
+        groups = mesh.get("smoothingGroups")
+        edge_groups = {}
         names = mesh.get("materials")
         slots = {}
         for poly in data.polygons:
             i = poly.index
-            poly.use_smooth = smooth[i] if isinstance(smooth, list) else smooth
+            flag = smooth[i] if isinstance(smooth, list) else smooth
+            poly.use_smooth = flag if flag is not None else bool(groups and groups[i])
+            if groups and poly.use_smooth:
+                group = groups[i] or 1
+                for loop in poly.loop_indices:
+                    edge = data.loops[loop].edge_index
+                    if edge_groups.setdefault(edge, group) != group:
+                        data.edges[edge].use_edge_sharp = True
             key = (names[i] if names else "") or spec.get("material", "")
             if key not in slots:
                 slots[key] = len(slots)
                 data.materials.append(materials.get(key))
             poly.material_index = slots[key]
+        if groups:
+            data.update()
         return data
     if kind == "camera":
         data = bpy.data.cameras.new(name)
@@ -192,6 +203,11 @@ def snapshot(scene):
                             smooth=[p.use_smooth for p in mesh.polygons],
                             materials=[slots[p.material_index] if p.material_index < len(slots) else ""
                                        for p in mesh.polygons]))
+                if "sharp_edge" in mesh.attributes:
+                    groups, _ = mesh.calc_smooth_groups()
+                    spec["mesh"]["smoothingGroups"] = [
+                        groups[p.index] if p.use_smooth else 0 for p in mesh.polygons
+                    ]
             finally:
                 obj.to_mesh_clear()
         elif obj.type == "CAMERA":

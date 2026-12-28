@@ -25,6 +25,17 @@ for kind, options in config["primitives"]:
     results["primitives"].append(dict(vertices=len(mesh.vertices), edges=len(mesh.edges),
                                       faces=len(mesh.polygons), triangles=len(mesh.loop_triangles),
                                       area=area, volume=volume))
+    if kind == "cylinder" and not options:
+        for face in mesh.polygons:
+            face.use_smooth = len(face.vertices) == 4
+        mesh.update()
+        normals = {}
+        for face in mesh.polygons:
+            for i in face.loop_indices:
+                point = mesh.vertices[mesh.loops[i].vertex_index].co
+                if point.x > 0.99999 and point.z > 0.99:
+                    normals["wall" if face.use_smooth else "cap"] = list(mesh.corner_normals[i].vector)
+        results["cylinderNormals"] = normals
 
 
 def sample(scene, glb=False):

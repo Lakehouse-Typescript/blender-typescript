@@ -21,6 +21,8 @@ export interface Mesh {
   /** Optional per-face material names. Empty strings use the object's material. */
   materials?: string[]
   smooth?: boolean | boolean[]
+  /** Per-face OBJ smoothing groups. Zero denotes flat shading. Explicit smooth flags take priority. */
+  smoothingGroups?: number[]
 }
 
 /** Contiguous XYZ positions and counterclockwise triangle indices, in scene units. */
@@ -32,12 +34,16 @@ export interface IndexedMesh {
 /** Read independent geometry from packed triangle buffers. */
 export function fromIndexedMesh({ positions, indices }: IndexedMesh): Mesh {
   checkSize(positions.length / 3, indices.length / 3)
-  const vertices = Array.from({ length: positions.length / 3 }, (_, i): Vec3 =>
-    [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]],
-  )
-  const faces = Array.from({ length: indices.length / 3 }, (_, i) =>
-    [indices[3 * i], indices[3 * i + 1], indices[3 * i + 2]],
-  )
+  const vertices = Array.from({ length: positions.length / 3 }, (_, i): Vec3 => [
+    positions[3 * i],
+    positions[3 * i + 1],
+    positions[3 * i + 2],
+  ])
+  const faces = Array.from({ length: indices.length / 3 }, (_, i) => [
+    indices[3 * i],
+    indices[3 * i + 1],
+    indices[3 * i + 2],
+  ])
   return validateMesh({ vertices, faces })
 }
 
@@ -66,7 +72,7 @@ export function checkSize(vertices: number, faces: number) {
 export function validateMesh(mesh: Mesh): Mesh {
   if (!mesh || !Array.isArray(mesh.vertices) || !Array.isArray(mesh.faces))
     throw new TypeError("Expected mesh vertices and faces")
-  const { vertices, faces, materials, smooth } = mesh
+  const { vertices, faces, materials, smooth, smoothingGroups } = mesh
   checkSize(vertices.length, faces.length)
   for (let i = 0; i < vertices.length; i++) vector(vertices[i], "vertex " + i)
   for (let i = 0; i < faces.length; i++) {
@@ -89,10 +95,21 @@ export function validateMesh(mesh: Mesh): Mesh {
     (!Array.isArray(smooth) || smooth.length !== faces.length || smooth.some((x) => typeof x !== "boolean"))
   )
     throw new TypeError("Expected smooth flag or one flag per face")
+  if (
+    smoothingGroups !== undefined &&
+    (!Array.isArray(smoothingGroups) ||
+      smoothingGroups.length !== faces.length ||
+      smoothingGroups.some((group) => !Number.isSafeInteger(group) || group < 0))
+  )
+    throw new TypeError("Expected one non-negative integer smoothing group per face")
   return mesh
 }
-export const isSmooth = (mesh: Mesh, i: number) =>
-  Array.isArray(mesh.smooth) ? mesh.smooth[i] : !!mesh.smooth
+export function smoothingGroup(mesh: Mesh, i: number) {
+  const group = mesh.smoothingGroups?.[i] ?? 0
+  const smooth = Array.isArray(mesh.smooth) ? mesh.smooth[i] : mesh.smooth
+  return (smooth ?? group > 0) ? group || 1 : 0
+}
+export const isSmooth = (mesh: Mesh, i: number) => smoothingGroup(mesh, i) !== 0
 
 export function faceNormal(vertices: Vec3[], face: number[]): Vec3 {
   let n: Vec3 = [0, 0, 0]
@@ -101,21 +118,88 @@ export function faceNormal(vertices: Vec3[], face: number[]): Vec3 {
     n = add(n, cross(sub(vertices[face[i - 1]], a), sub(vertices[face[i]], a)))
   return unit(n)
 }
+function cornerAngle(vertices: Vec3[], face: number[], i: number) {
+  const v = vertices[face[i]]
+  const a = unit(sub(vertices[face[(i + face.length - 1) % face.length]], v)),
+    b = unit(sub(vertices[face[(i + 1) % face.length]], v))
+  return Math.acos(Math.max(-1, Math.min(1, dot(a, b))))
+}
 /** Corner-angle weighting keeps an irregular fan from biasing a smooth normal. */
 export function vertexNormals(mesh: Mesh): Vec3[] {
   const out = mesh.vertices.map((): Vec3 => [0, 0, 0])
   for (const f of mesh.faces) {
     const n = faceNormal(mesh.vertices, f)
     for (let i = 0; i < f.length; i++) {
-      const k = f[i],
-        v = mesh.vertices[k]
-      const a = unit(sub(mesh.vertices[f[(i + f.length - 1) % f.length]], v)),
-        b = unit(sub(mesh.vertices[f[(i + 1) % f.length]], v))
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b))))
-      out[k] = add(out[k], mul(n, angle))
+      const k = f[i]
+      out[k] = add(out[k], mul(n, cornerAngle(mesh.vertices, f, i)))
     }
   }
   return out.map(unit)
+}
+
+type Fan = { id: number; normal: Vec3; parent?: Fan }
+function root(fan: Fan): Fan {
+  while (fan.parent) {
+    fan.parent = fan.parent.parent ?? fan.parent
+    fan = fan.parent
+  }
+  return fan
+}
+
+/** Join smooth corners only across manifold edges. A single vertex can have several normals. */
+export function smoothNormals(mesh: Mesh, matrix?: Mat4) {
+  if (!mesh.smooth && !mesh.smoothingGroups) return
+  if (Array.isArray(mesh.smooth) && !mesh.smooth.some(Boolean)) return
+  const { vertices, faces } = mesh
+  const size = vertices.length
+  const owners = new Map<number, number>(),
+    corners = new Map<number, Fan>()
+  const at = (face: number, vertex: number) => root(corners.get(face * size + vertex)!)
+  for (const [face, f] of faces.entries()) {
+    const normal = isSmooth(mesh, face) && faceNormal(vertices, f)
+    for (let i = 0; i < f.length; i++) {
+      const v = f[i],
+        edge = v * size + f[(i + 1) % f.length]
+      // A repeated directed edge marks a non-manifold or inconsistently wound seam.
+      owners.set(edge, owners.has(edge) ? -1 : face)
+      if (normal) {
+        const id = face * size + v
+        corners.set(id, { id, normal: mul(normal, cornerAngle(vertices, f, i)) })
+      }
+    }
+  }
+  for (const [edge, face] of owners) {
+    const a = Math.floor(edge / size),
+      b = edge % size
+    if (a > b || face < 0 || !isSmooth(mesh, face)) continue
+    const other = owners.get(b * size + a)
+    if (other === undefined || other < 0 || smoothingGroup(mesh, face) !== smoothingGroup(mesh, other))
+      continue
+    for (const vertex of [a, b]) {
+      const x = at(face, vertex),
+        y = at(other, vertex)
+      if (x !== y) {
+        y.parent = x
+        x.normal = add(x.normal, y.normal)
+      }
+    }
+  }
+  // Transform normals after smoothing in local space, as a GLB consumer does.
+  const column = (i: number): Vec3 => [matrix![i], matrix![i + 1], matrix![i + 2]]
+  const cofactor = matrix && [
+    cross(column(4), column(8)),
+    cross(column(8), column(0)),
+    cross(column(0), column(4)),
+  ]
+  const sign = matrix && determinant(matrix) < 0 ? -1 : 1
+  for (const fan of corners.values()) {
+    if (fan.parent) continue
+    const [x, y, z] = fan.normal
+    fan.normal = cofactor
+      ? unit(add(add(mul(cofactor[0], sign * x), mul(cofactor[1], sign * y)), mul(cofactor[2], sign * z)))
+      : unit(fan.normal)
+  }
+  return at
 }
 export type Triangle = [number, number, number]
 /** Project onto the dominant plane, preserving the polygon's original winding. */
@@ -174,6 +258,7 @@ export function* triangles(mesh: Mesh) {
 export function remapFaces(mesh: Mesh, vertices: Vec3[], faces: number[][], source: number[]): Mesh {
   const out: Mesh = { vertices, faces }
   if (mesh.materials) out.materials = source.map((i) => mesh.materials![i])
+  if (mesh.smoothingGroups) out.smoothingGroups = source.map((i) => mesh.smoothingGroups![i])
   if (mesh.smooth !== undefined)
     out.smooth = Array.isArray(mesh.smooth) ? source.map((i) => isSmooth(mesh, i)) : mesh.smooth
   return out
@@ -199,6 +284,7 @@ export function transformMesh(mesh: Mesh, matrix: Mat4): Mesh {
     vertices: mesh.vertices.map((v) => point(matrix, v)),
     faces: mesh.faces.map((f) => (invert ? f.slice().reverse() : f.slice())),
     ...(mesh.materials && { materials: mesh.materials.slice() }),
+    ...(mesh.smoothingGroups && { smoothingGroups: mesh.smoothingGroups.slice() }),
     ...(Array.isArray(mesh.smooth) && { smooth: mesh.smooth.slice() }),
   }
 }
@@ -213,6 +299,7 @@ function assemble(meshes: Mesh[], translation?: Vec3): Mesh {
   const vertices: Vec3[] = [],
     faces: number[][] = [],
     smooth: boolean[] = [],
+    groups: number[] | undefined = meshes.some((m) => m.smoothingGroups) ? [] : undefined,
     materials: string[] = []
   for (const [i, mesh] of meshes.entries()) {
     const offset = vertices.length
@@ -222,10 +309,17 @@ function assemble(meshes: Mesh[], translation?: Vec3): Mesh {
     mesh.faces.forEach((f, i) => {
       faces.push(f.map((j) => j + offset))
       smooth.push(isSmooth(mesh, i))
+      groups?.push(smoothingGroup(mesh, i))
       materials.push(mesh.materials?.[i] ?? "")
     })
   }
-  return { vertices, faces, smooth, ...(materials.some(Boolean) ? { materials } : {}) }
+  return {
+    vertices,
+    faces,
+    smooth,
+    ...(groups && { smoothingGroups: groups }),
+    ...(materials.some(Boolean) ? { materials } : {}),
+  }
 }
 export const edgeKey = (a: number, b: number) => (a < b ? a + ":" + b : b + ":" + a)
 export function meshStats(mesh: Mesh) {
