@@ -2,11 +2,13 @@
 
 Build 3D scenes in TypeScript, animate objects and render PNGs in Node.js or a browser. Export animated GLB files for viewers or use a local Blender installation to save editable projects and render with Cycles.
 
+Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/blender-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/blender-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+
 ![An orange robot waving on a round platform. Rendered by the TypeScript ray tracer.](examples/robot.png)
 
 ## Quick start
 
-Use Node.js 20+ in the checkout. The [studio example](examples/studio.mjs) exports a [robot scene](examples/robot.mjs) as a two-second animation and a PNG preview. The viewer command builds an offline player.
+In this checkout, the [studio example](examples/studio.mjs) exports a [robot scene](examples/robot.mjs) as a two-second animation and a PNG preview. The viewer command builds an offline player.
 
 ```sh
 npm ci
