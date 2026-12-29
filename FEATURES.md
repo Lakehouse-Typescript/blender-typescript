@@ -46,6 +46,19 @@ console.log(meshStats(tiles).volume) // approximately 0.3
 
 `meshStats` checks boundary edges, non-manifold edges and winding. Volume is the absolute signed volume for closed oriented meshes and `null` for open surfaces. Use simple, consistently oriented polygons. Mesh limits are two million vertices and faces each, 65,536 corners per polygon, and 4,096 corners for concave triangulation.
 
+### Measure a CAD part
+
+Pass the shared vertices from `cad-typescript` directly to `fromIndexedMesh`. Each CAD surface becomes a smoothing group, so a curved wall stays smooth where it meets a sharp rim. Coordinates keep their original units. For a part in millimeters, `meshStats` gives area in mm² and volume in mm³.
+
+```js
+import { fromIndexedMesh, meshStats } from "blender-typescript"
+
+const mesh = fromIndexedMesh(part.indexedMesh(), { faceGroups: true })
+const { bounds, closed, volume } = meshStats(mesh)
+```
+
+For a buffer with separate vertices on each surface, use `fromIndexedMesh(part.mesh(), { weld: true, faceGroups: true })`. Welding keeps the first position in each grid cell. The default grid spacing is 0.000001 scene units. Set a positive `weld` value to choose a spacing fine enough to preserve every triangle. Surface ranges use `start` and `count` in index entries and cover the triangles in order.
+
 ## Animation and rendering
 
 Set a parent using its object name. Transform tracks support `location`, `rotation`, and `scale`. Call `scene.keyframe(name, channel, frame, value, interpolation)` with `"linear"` or `"constant"`. Interpolation applies to a whole track. Values hold at each end. Inserting at the same frame replaces the value.

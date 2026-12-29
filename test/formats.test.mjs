@@ -170,6 +170,60 @@ test("Khronos validates animated and static GLB. Euler full turns survive quater
   a.ok(Math.abs(quats[Math.floor(accessor.count / 2) * 4 + 2] - 1) < 1e-5)
   a.equal(parseGLB(B.writeGLB(project(), { frame: 20 })).doc.animations, undefined)
 })
+test("GLB selection keeps animated ancestors as transforms and includes visible descendants once", async () => {
+  const s = new B.Scene({ end: 11 })
+  s.addMesh("Badge", B.cube(), { parent: "Grip", location: [0, 2, 0] })
+  s.addMesh("Grip", B.cube(), { parent: "Arm", scale: [1, 2, 1] })
+  s.addMesh("Tool", B.cube(), { parent: "Arm" })
+  s.addMesh("Arm", B.cube(), { parent: "Key" })
+  s.addLight("Key", { kind: "point", parent: "Camera" })
+  s.addCamera("Camera")
+  s.keyframe("Arm", "location", 1, [3, 0, 0]).keyframe("Arm", "location", 11, [7, 0, 0])
+  const before = s.serialize()
+  const selection = ["Grip", "Badge", "Grip"]
+  const bytes = B.writeGLB(s, { selection })
+  a.deepEqual(bytes, B.writeGLB(s, { selection: ["Grip"] }))
+  a.deepEqual((await validator.validateBytes(bytes)).issues.messages, [])
+  const { doc } = parseGLB(bytes)
+  a.deepEqual(
+    doc.nodes.map((n) => n.name),
+    ["Z up", "Badge", "Grip", "Arm", "Key", "Camera"],
+  )
+  a.deepEqual(
+    doc.nodes.map((n) => n.children),
+    [[5], undefined, [1], [2], [3], [4]],
+  )
+  a.deepEqual(
+    doc.meshes.map((m) => m.name),
+    ["Badge", "Grip"],
+  )
+  a.equal(doc.cameras, undefined)
+  a.equal(doc.extensions, undefined)
+  a.deepEqual(doc.animations[0].channels[0].target, { node: 3, path: "translation" })
+  const pose = B.writeGLB(s, { selection, frame: 6 })
+  a.deepEqual((await validator.validateBytes(pose)).issues.messages, [])
+  const snapshot = parseGLB(pose).doc
+  a.deepEqual(snapshot.nodes[3].translation, [5, 0, 0])
+  a.deepEqual(snapshot.nodes[2].scale, [1, 2, 1])
+  a.deepEqual(snapshot.nodes[1].translation, [0, 2, 0])
+  a.equal(snapshot.animations, undefined)
+  a.equal(s.serialize(), before)
+})
+test("GLB selection follows hidden parents, rejects typos and preserves default export order", () => {
+  const s = project()
+  s.addMesh("Visible child", B.cube(), { parent: "Hidden" })
+  const { doc } = parseGLB(B.writeGLB(s, { selection: ["Hidden"] }))
+  a.deepEqual(
+    doc.nodes.map((n) => n.name),
+    ["Z up", "Hidden", "Visible child"],
+  )
+  a.equal(doc.nodes[1].mesh, undefined)
+  a.equal(doc.nodes[2].mesh, 0)
+  const selection = s.objects.map((o) => o.name).reverse()
+  a.deepEqual(B.writeGLB(s, { selection }), B.writeGLB(s))
+  a.throws(() => B.writeGLB(s, { selection: ["Rig", "Rgi"] }), /Unknown object Rgi/)
+  for (const bad of [[], "Rig", null]) a.throws(() => B.writeGLB(s, { selection: bad }), /selection/)
+})
 // Minimal synthetic DNA keeps the binary layout cases independent of a Blender installation.
 function fixture(modern, le, ptr) {
   const u32 = (n) => {

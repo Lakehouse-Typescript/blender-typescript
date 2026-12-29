@@ -31,6 +31,30 @@ await writeFile("box.glb", writeGLB(scene))
 
 Scene coordinates are right-handed with Z up. Angles use radians in XYZ order. Cameras face along local −Z with +Y up. Use `rgb("#ff7123")` for sRGB hex or supply scene-linear RGB triples directly. [The example robot](examples/robot.mjs) uses parent objects for its head and articulated arm.
 
+### Export a prop
+
+`writeGLB(scene, { selection: ["Box"], frame: 6 })` exports the box at frame 6. Supply one or more object names to include their visible descendants. Ancestors retain their transforms so the prop keeps its placement. Omit `frame` to keep the animation.
+
+### Bake recorded motion
+
+`bakeMotion` converts elapsed seconds, XYZ positions and heading angles into location and rotation tracks. Give it increasing sample times and the target scene's frame rate and start frame. Fractional frames preserve irregular sample intervals.
+
+```js
+import { bakeMotion, Scene } from "blender-typescript"
+
+const scene = new Scene({ fps: 30, start: 1, end: 31 })
+const samples = [
+  { time: 0, position: [0, 0, 0], yaw: 3.1 },
+  { time: 0.25, position: [0, -1, 0.04], pitch: 0.04, roll: -0.01, yaw: -3.1 },
+  { time: 1, position: [1, -4, 0], yaw: -2.7 },
+]
+scene.addEmpty("Vehicle", { animation: bakeMotion(samples, scene) })
+```
+
+For a vehicle facing +Y, supply optional `pitch` and `roll` angles to follow a slope or banked turn. Each sample uses Blender XYZ Euler angles in radians, with pitch about +X, roll about +Y and yaw about +Z. Pitch and roll default to zero.
+
+The default `yawMode: "wrapped"` takes the short arc across the ±π boundary. For a rotating part whose samples include a turn count, use `bakeMotion(samples, { fps: 30, yawMode: "continuous" })` to keep each complete revolution.
+
 ### Repeat a part
 
 An array modifier builds a single mesh. The count includes the original part, and the offset is the translation between consecutive copies. Here three unit cubes sit two units apart along X.
@@ -124,7 +148,7 @@ canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data), 
 | `npm test` | Build, type-check the public API, and run the local suite |
 | `npm run test:parity` | Compare geometry, animation, binary file reading, GLB import, and Cycles against Blender |
 | `npm run test:package` | Pack and install in a temporary project, compile a consumer, and exercise both CLIs, Node, and a browser bundle |
-| `npm run demo` | Create a JSON scene, animated GLB, and quick PNG preview |
+| `npm run demo` | Create a JSON scene, animated GLB, static robot prop and quick PNG preview |
 | `npm run viewer` | Build the offline WebGL viewer |
 | `npm run test:viewer` | Exercise viewer controls and file exchange in Chromium. Set `CHROME_BIN` to an existing Chrome executable or run `npx playwright install chromium` first |
 | `npm run coverage` | Report local coverage using the Node test runner |

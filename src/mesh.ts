@@ -29,22 +29,86 @@ export interface Mesh {
 export interface IndexedMesh {
   positions: Float32Array
   indices: Uint32Array
+  /** Optional CAD surface ranges, measured in entries of the index buffer. */
+  faces?: readonly { start: number; count: number }[]
 }
 
-/** Read independent geometry from packed triangle buffers. */
-export function fromIndexedMesh({ positions, indices }: IndexedMesh): Mesh {
-  checkSize(positions.length / 3, indices.length / 3)
-  const vertices = Array.from({ length: positions.length / 3 }, (_, i): Vec3 => [
-    positions[3 * i],
-    positions[3 * i + 1],
-    positions[3 * i + 2],
-  ])
-  const faces = Array.from({ length: indices.length / 3 }, (_, i) => [
-    indices[3 * i],
-    indices[3 * i + 1],
-    indices[3 * i + 2],
-  ])
-  return validateMesh({ vertices, faces })
+export interface IndexedMeshOptions {
+  /** Merge coincident positions on a grid in scene units. True uses a 0.000001 grid. */
+  weld?: boolean | number
+  /** Use contiguous CAD face ranges as one smoothing group per surface. */
+  faceGroups?: boolean
+}
+
+function surfaceGroups({ faces, indices }: IndexedMesh) {
+  if (!Array.isArray(faces)) throw new TypeError("Expected CAD face ranges")
+  const groups = new Array<number>(indices.length / 3)
+  let offset = 0
+  for (let i = 0; i < faces.length; i++) {
+    const { start, count } = faces[i]
+    if (
+      start !== offset ||
+      !Number.isSafeInteger(count) ||
+      count < 0 ||
+      count % 3 ||
+      start + count > indices.length
+    )
+      throw new RangeError("Invalid CAD face range " + i)
+    offset += count
+    groups.fill(i + 1, start / 3, offset / 3)
+  }
+  if (offset !== indices.length) throw new RangeError("CAD face ranges must cover all triangles")
+  return groups
+}
+
+/** Copy packed triangle buffers, optionally joining split vertices at CAD patch boundaries. */
+export function fromIndexedMesh(
+  input: IndexedMesh,
+  { weld = false, faceGroups = false }: IndexedMeshOptions = {},
+): Mesh {
+  const { positions, indices } = input
+  const size = positions.length / 3,
+    count = indices.length / 3
+  checkSize(size, count)
+  const groups = faceGroups ? surfaceGroups(input) : undefined
+  const vertices: Vec3[] = [],
+    faces = new Array<number[]>(count)
+  const grid = typeof weld === "boolean" ? 1e-6 : weld
+  if (!Number.isFinite(grid) || grid <= 0) throw new RangeError("Expected a positive finite weld grid")
+  const remap = weld === false ? undefined : new Uint32Array(size)
+  const cells = new Map<string, number>()
+  function cell(x: number) {
+    const index = Math.round(x / grid)
+    // At this magnitude the grid can be finer than the input's Float32 spacing.
+    return Number.isSafeInteger(index) ? index : "v" + x
+  }
+  for (let i = 0; i < size; i++) {
+    const x = positions[3 * i],
+      y = positions[3 * i + 1],
+      z = positions[3 * i + 2]
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z))
+      throw new TypeError("vertex " + i + " must be three finite numbers")
+    if (remap) {
+      const key = cell(x) + "," + cell(y) + "," + cell(z)
+      const shared = cells.get(key)
+      if (shared !== undefined) {
+        remap[i] = shared
+        continue
+      }
+      remap[i] = vertices.length
+      cells.set(key, vertices.length)
+    }
+    vertices.push([x, y, z])
+  }
+  for (let i = 0; i < count; i++) {
+    const a = indices[3 * i],
+      b = indices[3 * i + 1],
+      c = indices[3 * i + 2]
+    const f = remap ? [remap[a], remap[b], remap[c]] : [a, b, c]
+    checkFace(f, i, vertices.length)
+    faces[i] = f
+  }
+  return { vertices, faces, ...(groups && { smoothingGroups: groups }) }
 }
 
 /** Triangulate polygons and copy the geometry into a pair of portable buffers. */
@@ -69,6 +133,14 @@ export function checkSize(vertices: number, faces: number) {
   integer(faces, "face count", 0, 2_000_000)
 }
 
+function checkFace(f: number[], i: number, size: number) {
+  const label = "vertex index at face " + i
+  for (const v of f) integer(v, label, 0, size - 1)
+  const duplicate =
+    f.length === 3 ? f[0] === f[1] || f[1] === f[2] || f[2] === f[0] : new Set(f).size !== f.length
+  if (duplicate) throw new Error("Repeated vertex index at face " + i)
+}
+
 export function validateMesh(mesh: Mesh): Mesh {
   if (!mesh || !Array.isArray(mesh.vertices) || !Array.isArray(mesh.faces))
     throw new TypeError("Expected mesh vertices and faces")
@@ -79,8 +151,7 @@ export function validateMesh(mesh: Mesh): Mesh {
     const f = faces[i]
     if (!Array.isArray(f) || f.length < 3 || f.length > 65536)
       throw new RangeError("Invalid polygon size at face " + i)
-    for (const v of f) integer(v, "vertex index at face " + i, 0, vertices.length - 1)
-    if (new Set(f).size !== f.length) throw new Error("Repeated vertex index at face " + i)
+    checkFace(f, i, vertices.length)
   }
   if (
     materials !== undefined &&
@@ -323,34 +394,44 @@ function assemble(meshes: Mesh[], translation?: Vec3): Mesh {
 }
 export const edgeKey = (a: number, b: number) => (a < b ? a + ":" + b : b + ":" + a)
 export function meshStats(mesh: Mesh) {
-  const edges = new Map<string, { count: number; balance: number }>()
+  const { vertices, faces } = validateMesh(mesh)
+  // At the mesh limit, even the largest vertex pair fits in a safe integer.
+  const edges = new Map<number, { count: number; balance: number }>()
   let area = 0,
     signedVolume = 0,
     triangleCount = 0,
     boundaryEdges = 0,
     nonManifoldEdges = 0,
     inconsistentEdges = 0
-  for (const f of validateMesh(mesh).faces)
-    f.forEach((a, i) => {
-      const b = f[(i + 1) % f.length],
-        key = edgeKey(a, b)
-      const edge = edges.get(key) ?? { count: 0, balance: 0 }
-      edge.count++
-      edge.balance += a < b ? 1 : -1
-      edges.set(key, edge)
-    })
+  // Using a nearby reference point avoids catastrophic cancellation after large translations.
+  const reference = vertices[0]
+  function measure(f: number[]) {
+    const a = vertices[f[0]],
+      b = vertices[f[1]],
+      c = vertices[f[2]]
+    area += Math.hypot(...cross(sub(b, a), sub(c, a))) / 2
+    signedVolume += dot(sub(a, reference), cross(sub(b, reference), sub(c, reference))) / 6
+    triangleCount++
+  }
+  for (const f of faces) {
+    for (let i = 0; i < f.length; i++) {
+      const a = f[i],
+        b = f[(i + 1) % f.length]
+      const key = Math.min(a, b) * vertices.length + Math.max(a, b)
+      const edge = edges.get(key),
+        direction = a < b ? 1 : -1
+      if (edge) {
+        edge.count++
+        edge.balance += direction
+      } else edges.set(key, { count: 1, balance: direction })
+    }
+    if (f.length === 3) measure(f)
+    else for (const triangle of triangulateFace(vertices, f)) measure(triangle)
+  }
   for (const { count, balance } of edges.values()) {
     if (count === 1) boundaryEdges++
     else if (count > 2) nonManifoldEdges++
     else if (balance) inconsistentEdges++
-  }
-  // Using a nearby reference point avoids catastrophic cancellation after large translations.
-  const reference = mesh.vertices[0]
-  for (const { indices } of triangles(mesh)) {
-    const [a, b, c] = indices.map((i) => mesh.vertices[i])
-    area += Math.hypot(...cross(sub(b, a), sub(c, a))) / 2
-    signedVolume += dot(sub(a, reference), cross(sub(b, reference), sub(c, reference))) / 6
-    triangleCount++
   }
   const closed = !!triangleCount && !boundaryEdges && !nonManifoldEdges && !inconsistentEdges
   return {

@@ -30,7 +30,7 @@ export {
   joinMeshes,
   meshStats,
 } from "./mesh.js"
-export type { IndexedMesh, Mesh, Triangle } from "./mesh.js"
+export type { IndexedMesh, IndexedMeshOptions, Mesh, Triangle } from "./mesh.js"
 export * from "./primitives.js"
 export * from "./modifiers.js"
 export * from "./scene.js"
@@ -41,3 +41,5 @@ export * from "./formats.js"
 export * from "./glb.js"
 export * from "./inspect.js"
 export * from "./blend.js"
+
+export * from "./motion.js"

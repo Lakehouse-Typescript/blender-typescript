@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module"
 import { mkdir, writeFile, readFile } from "node:fs/promises"
 import { basename, dirname, extname, resolve } from "node:path"
 import { parseArgs } from "node:util"
@@ -11,13 +12,16 @@ import { readScene, renderCycles, saveBlend } from "./node.js"
 import { renderPNG, type RenderOptions } from "./render.js"
 import type { Scene } from "./scene.js"
 
-const usage = `blender-ts — model exchange and rendering
+const usage = `blender-ts: model exchange and rendering
 
+Usage:
   blender-ts list project.blend
   blender-ts inspect INPUT [--frame N]
   blender-ts convert INPUT OUTPUT [--frame N]
   blender-ts render INPUT OUTPUT.png [--frame N]
-  blender-ts -b INPUT -o frame-####.png -s 1 -e 24 -j 2 -a
+
+Example:
+  blender-ts -b project.blend -o frame-####.png -s 1 -e 24 -j 2 -a
 
 Read .json, .obj, .stl and .blend. Convert to .json, .obj + .mtl, .stl, .glb or .blend.
 Use --frame for a static GLB. Animated GLB is the default.
@@ -41,7 +45,8 @@ Use --frame for a static GLB. Animated GLB is the default.
       --mesh NAME         Extract a local .blend mesh in TypeScript
       --fit               Frame visible geometry and light unlit models
       --blender FILE      Blender executable (also BLENDER_BIN)
-  -h, --help              Show this help`
+  -h, --help              Show this help
+      --version           Print the package version`
 
 async function convert(scene: Scene, path: string, frame?: number, executable?: string) {
   const ext = extname(path).toLowerCase()
@@ -65,6 +70,11 @@ async function convert(scene: Scene, path: string, frame?: number, executable?: 
   }
 }
 async function main() {
+  if (process.argv.length === 3 && process.argv[2] === "--version") {
+    const { version } = createRequire(import.meta.url)("../package.json") as { version: string }
+    console.log(version)
+    return
+  }
   const { values: v, positionals: p } = parseArgs({
     allowPositionals: true,
     options: {
@@ -195,6 +205,9 @@ async function main() {
   }
 }
 main().catch((e: unknown) => {
+  if (e instanceof Error && "code" in e && e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+    e.message = e.message.split(". To specify a positional argument")[0] + "\nRun blender-ts --help for usage."
+  }
   console.error("blender-ts: " + (e instanceof Error ? e.message : String(e)))
   process.exitCode = 1
 })

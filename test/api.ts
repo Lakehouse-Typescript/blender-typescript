@@ -27,6 +27,8 @@ const opts: RenderOptions = { frame: 2, samples: 3, pass: "normal" }
 const input: SceneData = scene
 const bytes: Uint8Array = render(input, opts).data
 const glb: Uint8Array = writeGLB(input)
+const selection = ["Main"] as const
+const prop: Uint8Array = writeGLB(input, { selection, frame: 2 })
 const config: BlenderOptions = { executable: "blender" }
 export function pick(rays: Raycaster) {
   return rays.intersect([0, 0, 0], [0, 0, 1])?.object
@@ -40,6 +42,7 @@ export async function example() {
     inspectBlend,
     bytes,
     glb,
+    prop,
     camera,
   ]
 }

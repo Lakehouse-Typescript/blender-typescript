@@ -11,6 +11,7 @@ import {
   type Material,
   type MeshObject,
   type SceneData,
+  type SceneObject,
   type Track,
 } from "./scene.js"
 
@@ -161,7 +162,25 @@ function trackData(s: SceneData, track: Track, channel: Channel) {
   return { input, output }
 }
 export interface GLBOptions {
-  /** Pass a single frame to export a static snapshot. */ frame?: number
+  /** Pass a single frame to export a static snapshot. */
+  frame?: number
+  /** Export these objects and their descendants, retaining ancestor transforms. */
+  selection?: readonly string[]
+}
+
+function selectedNames(scene: SceneData, names: readonly string[]) {
+  if (!Array.isArray(names) || !names.length)
+    throw new TypeError("Expected a nonempty selection of object names")
+  const children = new Map(scene.objects.map((o) => [o.name, [] as string[]]))
+  for (const o of scene.objects) if (o.parent) children.get(o.parent)!.push(o.name)
+  const selected = new Set<string>(names)
+  // Set iteration visits newly added children once, even for overlapping selections.
+  for (const name of selected) {
+    const list = children.get(name)
+    if (!list) throw new Error("Unknown object " + name)
+    for (const child of list) selected.add(child)
+  }
+  return selected
 }
 /** Binary glTF 2.0, with a single root converting Z-up coordinates into Y-up. */
 export function writeGLB(source: SceneData, options: GLBOptions = {}): Uint8Array {
@@ -176,9 +195,11 @@ export function writeGLB(source: SceneData, options: GLBOptions = {}): Uint8Arra
   const matIds = new Map<string, number>(),
     roots: number[] = []
   const byName = new Map(scene.objects.map((obj) => [obj.name, obj]))
+  const selected = options.selection === undefined ? undefined : selectedNames(scene, options.selection)
+  const visible = (o: SceneObject) => !o.hidden && (!selected || selected.has(o.name))
   const included = new Set<string>()
   for (const o of scene.objects) {
-    if (o.hidden) continue
+    if (!visible(o)) continue
     let curr: typeof o | undefined = o
     while (curr && !included.has(curr.name)) {
       included.add(curr.name)
@@ -236,9 +257,9 @@ export function writeGLB(source: SceneData, options: GLBOptions = {}): Uint8Arra
       rotation: quaternion(t.rotation),
     }
     nodes.push(node)
-    if (!o.hidden && o.type === "mesh" && o.mesh.faces.length)
+    if (visible(o) && o.type === "mesh" && o.mesh.faces.length)
       node.mesh = meshes.push(gltfMesh(o, b, material)) - 1
-    if (!o.hidden && o.type === "camera") {
+    if (visible(o) && o.type === "camera") {
       const aspect = scene.width / scene.height,
         span = cameraSpan(o, aspect),
         clip = { znear: o.near ?? 0.1, zfar: o.far ?? 1000 }
@@ -249,7 +270,7 @@ export function writeGLB(source: SceneData, options: GLBOptions = {}): Uint8Arra
           : { xmag: span.width / 2, ymag: span.height / 2 }
       node.camera = cameras.push({ name: o.name, type, [type]: { ...props, ...clip } }) - 1
     }
-    if (!o.hidden && o.type === "light") {
+    if (visible(o) && o.type === "light") {
       const sun = o.kind === "sun",
         energy = o.energy ?? (sun ? 1 : 100)
       const light =
