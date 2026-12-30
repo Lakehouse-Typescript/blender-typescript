@@ -2,7 +2,7 @@
 
 Model and animate 3D scenes in TypeScript, then render a PNG or export an animated GLB in Node.js or a browser. With Blender installed locally, you can also save editable projects and render with Cycles.
 
-Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/blender-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/blender-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 20+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/blender-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/blender-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ![An orange robot waving on a round platform. Rendered by the TypeScript ray tracer.](examples/robot.png)
 
@@ -30,5 +30,11 @@ node dist/cli.js render build/studio/robot.json build/wave.png -f 9 --width 480 
 For a separate project, install the archive produced by `npm pack`. See the [scene guide](GUIDE.md) to build your own model.
 
 [Geometry and formats](FEATURES.md) · [Blender projects](GUIDE.md#work-with-blender-projects) · [Development](GUIDE.md#development)
+
+## Command line
+
+After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `blender-ts`.
+
+After the studio demo, run `node dist/cli.js inspect build/studio/robot.json --frame 9` to examine the pose used for the preview. The [pixel exchange example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#exchange-rgba-frames) follows a rendered image into Skia and OpenCV.
 
 [Apache-2.0](LICENSE). This independent TypeScript library works with [Blender](https://www.blender.org/), which is distributed separately.

@@ -12,16 +12,19 @@ import { readScene, renderCycles, saveBlend } from "./node.js"
 import { renderPNG, type RenderOptions } from "./render.js"
 import type { Scene } from "./scene.js"
 
-const usage = `blender-ts: model exchange and rendering
+const invokedName = process.argv[1]?.split(/[\\/]/).pop()
+const cliName = invokedName === "blender-typescript" ? invokedName : "blender-ts"
+
+const usage = `${cliName}: model exchange and rendering
 
 Usage:
-  blender-ts list project.blend
-  blender-ts inspect INPUT [--frame N]
-  blender-ts convert INPUT OUTPUT [--frame N]
-  blender-ts render INPUT OUTPUT.png [--frame N]
+  ${cliName} list project.blend
+  ${cliName} inspect INPUT [--frame N]
+  ${cliName} convert INPUT OUTPUT [--frame N]
+  ${cliName} render INPUT OUTPUT.png [--frame N]
 
 Example:
-  blender-ts -b project.blend -o frame-####.png -s 1 -e 24 -j 2 -a
+  ${cliName} -b project.blend -o frame-####.png -s 1 -e 24 -j 2 -a
 
 Read .json, .obj, .stl and .blend. Convert to .json, .obj + .mtl, .stl, .glb or .blend.
 Use --frame for a static GLB. Animated GLB is the default.
@@ -206,8 +209,8 @@ async function main() {
 }
 main().catch((e: unknown) => {
   if (e instanceof Error && "code" in e && e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
-    e.message = e.message.split(". To specify a positional argument")[0] + "\nRun blender-ts --help for usage."
+    e.message = e.message.split(". To specify a positional argument")[0] + `\nRun ${cliName} --help for usage.`
   }
-  console.error("blender-ts: " + (e instanceof Error ? e.message : String(e)))
+  console.error(`${cliName}: ` + (e instanceof Error ? e.message : String(e)))
   process.exitCode = 1
 })
