@@ -61,7 +61,10 @@
     "prepack": "npm run build",
     "viewer": "npm run build && node scripts/viewer.mjs",
     "test:viewer": "npm run viewer && node scripts/test-viewer.mjs",
-    "coverage": "npm run build && node --experimental-test-coverage --test-coverage-include=\"dist/*.js\" --test test/*.test.mjs"
+    "coverage": "npm run build && node --experimental-test-coverage --test-coverage-include=\"dist/*.js\" --test test/*.test.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "dependencies": {
     "fflate": ">=0.8",
@@ -72,6 +75,7 @@
     "@types/node": ">=20",
     "esbuild": ">=0.21",
     "gltf-validator": ">=2.0.0-dev.3.10",
+    "oxlint": ">=1.95.0",
     "playwright": ">=1.50",
     "prettier": ">=3",
     "three": ">=0.170",
