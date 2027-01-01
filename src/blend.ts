@@ -4,6 +4,11 @@ import { Gunzip } from "fflate"
 import { Decompress } from "fzstd"
 import { integer } from "./math.js"
 
+export interface ReadBlendMeshesOptions {
+  name?: string
+  maxBytes?: number
+}
+
 export interface BlendInfo {
   version: string
   fileFormat: 0 | 1
@@ -206,7 +211,7 @@ export function inspectBlend(input: Uint8Array, maxBytes = 512 * 1024 * 1024): B
 /** Extract local, pre-modifier geometry from modern CustomData mesh blocks. */
 export function readBlendMeshes(
   input: Uint8Array,
-  options: { name?: string; maxBytes?: number } = {},
+  options: ReadBlendMeshesOptions = {},
 ): Map<string, Mesh> {
   const { info, ids, bytes, view, pointer, little, dna } = parse(
     input,

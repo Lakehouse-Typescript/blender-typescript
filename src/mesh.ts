@@ -182,7 +182,7 @@ export function smoothingGroup(mesh: Mesh, i: number) {
 }
 export const isSmooth = (mesh: Mesh, i: number) => smoothingGroup(mesh, i) !== 0
 
-export function faceNormal(vertices: Vec3[], face: number[]): Vec3 {
+export function faceNormal(vertices: readonly Readonly<Vec3>[], face: readonly number[]): Vec3 {
   let n: Vec3 = [0, 0, 0]
   const a = vertices[face[0]]
   for (let i = 2; i < face.length; i++)
@@ -359,14 +359,14 @@ export function transformMesh(mesh: Mesh, matrix: Mat4): Mesh {
     ...(Array.isArray(mesh.smooth) && { smooth: mesh.smooth.slice() }),
   }
 }
-export function joinMeshes(meshes: Mesh[]): Mesh {
+export function joinMeshes(meshes: readonly Mesh[]): Mesh {
   return assemble(meshes)
 }
 export function arrayMesh(mesh: Mesh, count: number, offset: Vec3): Mesh {
   checkSize(mesh.vertices.length * count, mesh.faces.length * count)
   return assemble(Array<Mesh>(count).fill(mesh), offset)
 }
-function assemble(meshes: Mesh[], translation?: Vec3): Mesh {
+function assemble(meshes: readonly Mesh[], translation?: Vec3): Mesh {
   const vertices: Vec3[] = [],
     faces: number[][] = [],
     smooth: boolean[] = [],

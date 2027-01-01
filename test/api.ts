@@ -5,6 +5,10 @@ import {
   render,
   writeGLB,
   inspectBlend,
+  extrude,
+  faceNormal,
+  lathe,
+  joinMeshes,
   type Vec3,
   type RenderOptions,
   type SceneData,
@@ -14,6 +18,12 @@ import {
   type Raycaster,
 } from "blender-typescript"
 import { readBlend, renderCycles, saveBlend, readScene, type BlenderOptions } from "blender-typescript/node"
+
+const outline = [[0, 0], [1, 0], [1, 1]] as const
+const parts = [extrude(outline), lathe(outline)] as const
+joinMeshes(parts)
+const triangle = [[0, 0, 0], [1, 0, 0], [0, 1, 0]] as const
+faceNormal(triangle, [0, 1, 2] as const)
 
 const p: Vec3 = [1, 2, 3]
 const mesh: Mesh = box(p, 0.1)

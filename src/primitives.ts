@@ -81,7 +81,7 @@ export function grid(x = 2, y = 2, size = 2): Mesh {
 export const plane = (size = 2) => grid(2, 2, size)
 export type ProfilePoint = [number, number]
 /** Revolve a [radius, height] profile from bottom to top about +Z. */
-export function lathe(profile: ProfilePoint[], count = 32, closed = false): Mesh {
+export function lathe(profile: readonly Readonly<ProfilePoint>[], count = 32, closed = false): Mesh {
   segments(count)
   if (profile.length < 2 || (closed && profile.length < 3)) throw new Error("A lathe needs a profile")
   checkSize(profile.length * count, profile.length * count)
@@ -227,7 +227,7 @@ function checkOutline(points: Vec3[]) {
 }
 
 /** Extrude a simple XY polygon, centered on the Z origin. */
-export function extrude(outline: ProfilePoint[], depth = 1): Mesh {
+export function extrude(outline: readonly Readonly<ProfilePoint>[], depth = 1): Mesh {
   positive(depth, "depth")
   const n = integer(outline.length, "outline length", 3, 4096)
   const vertices: Vec3[] = outline.map(([x, y]) => [finite(x, "x"), finite(y, "y"), -depth / 2])
