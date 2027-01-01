@@ -1,5 +1,9 @@
 # Geometry, animation, and file exchange
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
+
+[Choose the right API](#choose-the-right-api) · [Mesh construction](#mesh-construction) · [Animation and rendering](#animation-and-rendering) · [Formats](#formats) · [Local reference checks](#local-reference-checks)
+
 ## Choose the right API
 
 | Task | API | Result |

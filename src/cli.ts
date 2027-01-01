@@ -49,7 +49,7 @@ Use --frame for a static GLB. Animated GLB is the default.
       --fit               Frame visible geometry and light unlit models
       --blender FILE      Blender executable (also BLENDER_BIN)
   -h, --help              Show this help
-      --version           Print the package version`
+      --version           Print the installed version`
 
 async function convert(scene: Scene, path: string, frame?: number, executable?: string) {
   const ext = extname(path).toLowerCase()

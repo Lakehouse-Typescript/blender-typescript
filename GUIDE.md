@@ -1,6 +1,8 @@
 # Blender scene and rendering guide
 
-[Quick start](README.md) · [Mesh exchange](#exchange-triangle-meshes) · [Blender projects](#work-with-blender-projects) · [CLI](#cli) · [Browser](#browser) · [Development](#development)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI quick reference](README.md#command-line) · [Features](FEATURES.md)
+
+[Mesh exchange](#exchange-triangle-meshes) · [Blender projects](#work-with-blender-projects) · [CLI](#cli) · [Browser](#browser) · [Development](#development)
 
 ## Create a scene
 
